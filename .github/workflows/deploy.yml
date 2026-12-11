@@ -2,7 +2,7 @@ name: Build and deploy Barnawa EWS
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "7,37 * * * *"   # offset from :00/:30 peaks; GitHub drops scheduled runs hardest on the half hour
   push:
     branches: [main]
   workflow_dispatch: {}   # manual "Run workflow" button - forces a fresh build/deploy on demand
@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false   # queue instead of cancelling a deploy mid-flight
 
 jobs:
   build-deploy:
@@ -67,9 +67,20 @@ jobs:
       - name: Build site
         run: python build_site.py
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4   # v3 uploads with the old artifact backend that deploy-pages v4 cannot see
         with:
           path: dist
 
       - id: deployment
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+
+      # deploy-pages sometimes cannot see the just-uploaded artifact yet
+      # (metadata propagation race, hit 5, 6 and 11 Dec 2026). Wait, then retry once.
+      - name: Wait for artifact metadata
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+
+      - id: deployment_retry
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
