@@ -254,6 +254,24 @@ def append_history(out):
         json.dump(hist, f)
 
 
+def last_good_geoglows():
+    """Latest recorded discharge snapshot from history.json, for display when
+    the GEOGloWS forecast fetch fails. History is the one durable store the
+    workflow commits back, one snapshot per day, so this can be hours old;
+    the dashboard labels it with its age and never as a current reading."""
+    try:
+        with open(HISTORY_PATH) as f:
+            hist = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+    if not isinstance(hist, list):
+        return None
+    for entry in reversed(hist):
+        if entry.get("flow") is not None and entry.get("level"):
+            return {"flow": entry["flow"], "level": entry["level"], "t": entry.get("t")}
+    return None
+
+
 def main():
     fetched_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     out = {"fetched_at": fetched_at, "status": "ok", "error": None}
@@ -270,6 +288,7 @@ def main():
             out["status"] = "partial"
         out["error"] = (out["error"] + " | " if out["error"] else "") + f"geoglows fetch failed: {e}"
         out["geoglows"] = None
+        out["geoglows_last_good"] = last_good_geoglows()
 
     with open(OUT_PATH, "w") as f:
         json.dump(out, f)
