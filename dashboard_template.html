@@ -1580,7 +1580,7 @@
     var rainEl = document.getElementById('readoutRain');
     var outlookEl = document.getElementById('readoutOutlook');
 
-    if(!LIVE || !LIVE.fetched_at || (!LIVE.geoglows && !LIVE.rainfall)){
+    if(!LIVE || !LIVE.fetched_at || (!LIVE.geoglows && !LIVE.rainfall && !LIVE.geoglows_last_good)){
       banner.dataset.level = 'normal';
       levelText.textContent = 'Live data unavailable';
       explain.textContent = 'The live feed could not be reached on the last check. Conditions cannot be classified right now — the 36-year historical record is still available below.';
@@ -1596,12 +1596,23 @@
     // know, which is exactly backwards for a warning system.
     if(!g || !g.forecast.length){
       banner.dataset.level = 'unavailable';
-      levelText.textContent = 'DISCHARGE STATUS UNAVAILABLE';
-      explain.textContent = 'The river-discharge forecast could not be reached on the last check' +
-        (LIVE.error ? ' (' + LIVE.error + ')' : '') + '. This does not mean conditions are normal - it means ' +
-        'this update has no discharge reading to classify. Rainfall data below is still current if available.';
+      var lg = LIVE.geoglows_last_good;
+      if(lg && LEVEL_LABEL[lg.level]){
+        levelText.textContent = 'LAST KNOWN: ' + LEVEL_LABEL[lg.level].toUpperCase();
+        explain.textContent = 'The live river-discharge forecast could not be reached on the last check' +
+          (LIVE.error ? ' (' + LIVE.error + ')' : '') + '. The last successful reading was ' +
+          fmtNum(lg.flow,0) + ' m³/s (' + LEVEL_LABEL[lg.level] + '), recorded ' +
+          new Date(lg.t).toLocaleString() + ' (' + fmtAgo(lg.t) + '). That is not a current reading, ' +
+          'and conditions may have changed since. Rainfall data below is still current if available.';
+        flowEl.innerHTML = fmtNum(lg.flow,0) + '<small>m³/s last known</small>';
+      } else {
+        levelText.textContent = 'DISCHARGE STATUS UNAVAILABLE';
+        explain.textContent = 'The river-discharge forecast could not be reached on the last check' +
+          (LIVE.error ? ' (' + LIVE.error + ')' : '') + '. This does not mean conditions are normal - it means ' +
+          'this update has no discharge reading to classify. Rainfall data below is still current if available.';
+        flowEl.innerHTML = 'N/A';
+      }
       action.textContent = 'Treat with caution until the next successful update, especially after heavy rain.';
-      flowEl.innerHTML = 'N/A';
       outlookEl.textContent = 'N/A';
       outlookEl.style.color = '';
       if(r){ rainEl.innerHTML = r.rolling_24h_mm.toFixed(1) + '<small>mm</small>'; }
@@ -1828,7 +1839,10 @@
         '(retrospective mean '+g.retrospective_mean+' m&sup3;/s over '+g.retrospective_years+' simulated years) &mdash; so the median forecast is '+
         'classified directly against the Watch/Warning/Emergency thresholds above, not shown as a proxy indicator.</div>';
     } else {
-      gc.innerHTML = '<div class="live-card-title">Discharge forecast</div><div class="proxy-note">Unavailable this fetch'+(LIVE.error?': '+LIVE.error:'')+'.</div>';
+      var lgc = LIVE.geoglows_last_good;
+      gc.innerHTML = '<div class="live-card-title">Discharge forecast</div><div class="proxy-note">Unavailable this fetch'+(LIVE.error?': '+LIVE.error:'')+'.'+
+        (lgc && LEVEL_LABEL[lgc.level] ? ' Last successful reading: <b>'+fmtNum(lgc.flow,0)+' m&sup3;/s ('+LEVEL_LABEL[lgc.level]+')</b>, recorded '+
+          new Date(lgc.t).toLocaleString()+' ('+fmtAgo(lgc.t)+'). Shown for context only; it is not a current forecast.' : '')+'</div>';
     }
     grid.appendChild(gc);
 
