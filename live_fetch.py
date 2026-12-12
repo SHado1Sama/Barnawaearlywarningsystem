@@ -239,15 +239,37 @@ def append_history(out):
             hist = []
     except (FileNotFoundError, json.JSONDecodeError):
         hist = []
-    if hist and hist[-1].get("date") == day:
-        return
-    hist.append({
+    entry = {
         "date": day,
         "t": out["fetched_at"],
         "rain24": r["rolling_24h_mm"] if r else None,
         "flow": g["forecast"][0]["med"] if g and g["forecast"] else None,
         "level": g["current_level"] if g else None,
-    })
+    }
+    if hist and hist[-1].get("date") == day:
+        prev = hist[-1]
+        # First fetch of the day normally wins, with three refresh cases so
+        # the last-known fallback never lags a rising river by a full day:
+        # today's snapshot has no discharge yet and this fetch does (an
+        # outage at the day's first fetch must not block the recovered
+        # reading), the level changed, or the snapshot is over 6 hours old.
+        refresh = False
+        if entry["flow"] is not None and prev.get("flow") is None:
+            refresh = True
+        elif entry["level"] and prev.get("level") and entry["level"] != prev["level"]:
+            refresh = True
+        elif entry["flow"] is not None and prev.get("t"):
+            try:
+                age = (datetime.strptime(out["fetched_at"], "%Y-%m-%dT%H:%M:%SZ")
+                       - datetime.strptime(prev["t"], "%Y-%m-%dT%H:%M:%SZ"))
+                refresh = age > timedelta(hours=6)
+            except ValueError:
+                refresh = False
+        if not refresh:
+            return
+        hist[-1] = entry
+    else:
+        hist.append(entry)
     if len(hist) > MAX_HISTORY_RECORDS:
         hist = hist[-MAX_HISTORY_RECORDS:]
     with open(HISTORY_PATH, "w") as f:
